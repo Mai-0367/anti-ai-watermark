@@ -39,11 +39,11 @@ jobs:
           $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"; if (!(Test-Path $iscc)) { choco install innosetup -y --no-progress }
           Invoke-WebRequest https://raw.githubusercontent.com/jrsoftware/issrc/is-6_4_3/Files/Languages/Unofficial/ChineseSimplified.isl -OutFile ChineseSimplified.isl
           $v = if ($env:GITHUB_REF -like 'refs/tags/v*') { $env:GITHUB_REF_NAME.Substring(1) } else { '0.0' }
-          & $iscc /Qp "/DVer=$v" windows.iss; if ($LASTEXITCODE) { throw '安装包失败' }
+          & $iscc /Qp "/DMyVer=$v" windows.iss 2>&1 | Tee-Object (New-Item ci\installer.txt -Force); if ($LASTEXITCODE) { throw '安装包失败' }
           Get-ChildItem dist
       - name: 真装一遍再自检
         run: |
-          mkdir ci | Out-Null
+          mkdir ci -Force | Out-Null
           Start-Process dist\AntiAI-Watermark-Windows-Setup.exe '/VERYSILENT','/SUPPRESSMSGBOXES' -Wait
           $exe = "$env:LOCALAPPDATA\Programs\AntiAIWatermark\防AI水印.exe"
           $p = Start-Process $exe '--selftest',"$pwd\ci\result.txt","$pwd\tests\coffee.jpg" -PassThru; if (!$p.WaitForExit(600000)) { $p.Kill(); throw '自检超时' }
