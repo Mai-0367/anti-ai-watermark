@@ -1,0 +1,9 @@
+.venv/
+__pycache__/
+档案/
+我的字体/
+*.log
+subject
+.DS_Store
+build/
+dist/

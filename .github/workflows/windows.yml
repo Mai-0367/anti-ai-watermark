@@ -1,0 +1,67 @@
+# 在 GitHub 的 Windows 机器上编译、安装、实际跑一遍，全部通过才发布
+name: windows
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+permissions:
+  contents: write
+defaults:
+  run:
+    shell: pwsh
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    env:
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12", cache: pip }
+      - run: pip install -r requirements.txt pyinstaller
+      - name: 下载隐形编号模型并核对
+        run: |
+          python -c "from trustmark import TrustMark; TrustMark(verbose=False, model_type='Q', loadRemover=False)"
+          $m = Join-Path (python -c "import trustmark,os;print(os.path.dirname(trustmark.__file__))") models
+          $want = @{ 'decoder_Q.ckpt'='e3d9cea5406a26590735719f8f15cb10802b11852ae69047eaf4cf17214df781'; 'encoder_Q.ckpt'='dc382c3f6b4fd568b27d6fbb763d6ffc2d2587126d84afe9d5ee95b4c5d99826' }
+          foreach ($k in $want.Keys) { if ((Get-FileHash "$m\$k").Hash -ne $want[$k]) { throw "模型不对 $k" } }
+      - name: 准备 openssl
+        run: |
+          $b = 'C:\Program Files\OpenSSL\bin'; if (!(Test-Path "$b\openssl.exe")) { choco install openssl -y --no-progress; $b = (Get-ChildItem 'C:\Program Files\OpenSSL*\bin\openssl.exe' | Select-Object -First 1).DirectoryName }
+          mkdir openssl | Out-Null; Copy-Item "$b\openssl.exe","$b\libcrypto-*.dll","$b\libssl-*.dll" openssl; Get-ChildItem openssl; & openssl\openssl.exe version
+      - name: 编译
+        run: |
+          pyinstaller -y -w --name 防AI水印 -i icon.ico --collect-all trustmark --collect-all rapidocr_onnxruntime --collect-data lightning --collect-data lightning_fabric --collect-data pytorch_lightning --collect-data certifi --hidden-import selftest --add-data "ui.html;." --add-data "models;models" --add-data "openssl;openssl" app.py
+          if ($LASTEXITCODE) { throw '编译失败' }
+      - name: 安装包
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"; if (!(Test-Path $iscc)) { choco install innosetup -y --no-progress }
+          Invoke-WebRequest https://raw.githubusercontent.com/jrsoftware/issrc/is-6_4_3/Files/Languages/Unofficial/ChineseSimplified.isl -OutFile ChineseSimplified.isl
+          $v = if ($env:GITHUB_REF -like 'refs/tags/v*') { $env:GITHUB_REF_NAME.Substring(1) } else { '0.0' }
+          & $iscc /Qp "/DVer=$v" windows.iss; if ($LASTEXITCODE) { throw '安装包失败' }
+          Get-ChildItem dist
+      - name: 真装一遍再自检
+        run: |
+          mkdir ci | Out-Null
+          Start-Process dist\AntiAI-Watermark-Windows-Setup.exe '/VERYSILENT','/SUPPRESSMSGBOXES' -Wait
+          $exe = "$env:LOCALAPPDATA\Programs\AntiAIWatermark\防AI水印.exe"
+          $p = Start-Process $exe '--selftest',"$pwd\ci\result.txt","$pwd\tests\coffee.jpg" -PassThru; if (!$p.WaitForExit(600000)) { $p.Kill(); throw '自检超时' }
+          Get-Content ci\result.txt -Encoding utf8; if ($p.ExitCode) { throw "自检没过 $($p.ExitCode)" }
+          Start-Process $exe; $ok = $false
+          foreach ($i in 1..60) { Start-Sleep 2; if (Get-NetTCPConnection -LocalPort 47831 -State Listen -ErrorAction SilentlyContinue) { $ok = $true; break } }
+          if (!$ok) { throw '双击打不开' }
+          Start-Sleep 15; Add-Type -AssemblyName System.Windows.Forms,System.Drawing
+          $r = [Windows.Forms.Screen]::PrimaryScreen.Bounds; $b = New-Object Drawing.Bitmap $r.Width,$r.Height; [Drawing.Graphics]::FromImage($b).CopyFromScreen(0,0,0,0,$b.Size); $b.Save("$pwd\ci\screen.png")
+          "窗口：" + ((Get-Process | Where-Object MainWindowTitle | ForEach-Object MainWindowTitle) -join ' / ') | Tee-Object ci\window.txt
+      - name: 把自检结果推到 ci 分支
+        if: always()
+        run: |
+          mkdir ci -Force | Out-Null; "${{ job.status }} ${{ github.sha }} ${{ github.ref_name }}" | Set-Content ci\status.txt
+          if (Test-Path "$HOME\Documents\防AI水印\错误.log") { Copy-Item "$HOME\Documents\防AI水印\错误.log" ci\error-log.txt }
+          cd ci; git init -q -b ci; git add .; git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "ci ${{ github.sha }}"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" ci
+      - name: 发布
+        if: startsWith(github.ref, 'refs/tags/v')
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: gh release create $env:GITHUB_REF_NAME dist\AntiAI-Watermark-Windows-Setup.exe --title "防AI水印 $env:GITHUB_REF_NAME（Windows）" --notes "下载 AntiAI-Watermark-Windows-Setup.exe 双击安装。没有购买代码签名，Windows 可能提示「已保护你的电脑」：点「更多信息」→「仍要运行」。需要 64 位 Windows 10/11。"

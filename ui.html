@@ -1,0 +1,69 @@
+<!doctype html><html lang="zh"><meta charset="utf-8"><title>防AI水印</title><style>
+:root{--bg:#eef0ee;--p:#fff;--t:#1b211e;--s:#66706a;--l:#d8ddd9;--a:#0d6b52}
+@media(prefers-color-scheme:dark){:root{--bg:#161a18;--p:#202623;--t:#e9eeeb;--s:#98a39d;--l:#38413c;--a:#4fc09b}}
+*{box-sizing:border-box}[hidden]{display:none!important}body{margin:0;height:100vh;display:grid;grid-template-columns:1fr 320px;background:var(--bg);color:var(--t);font:14px/1.5 -apple-system,"PingFang SC",sans-serif}
+main{display:flex;flex-direction:column;min-width:0;height:100vh}#stage{flex:1;min-height:0;display:grid;place-items:center;padding:24px;position:relative}
+#stage img{max-width:100%;max-height:100%;min-height:0;object-fit:contain;border-radius:4px}#stage.over{outline:3px solid var(--a);outline-offset:-10px}
+#drop{text-align:center;border:2px dashed var(--l);border-radius:14px;padding:56px 64px;cursor:pointer;background:none;color:inherit;font:inherit}#drop b{font-size:20px;display:block;margin-bottom:6px}
+#strip{display:flex;gap:8px;padding:0 24px 16px;overflow-x:auto}#strip:empty{display:none}.th{position:relative;flex:none}.th>button:first-child{padding:0;width:64px;height:64px;overflow:hidden;border-radius:8px;border:2px solid transparent}.th.on>button:first-child{border-color:var(--a)}
+.th img{width:100%;height:100%;object-fit:cover;display:block}.th .x{position:absolute;right:-4px;top:-4px;width:22px;height:22px;padding:0;border-radius:50%;line-height:1}
+aside{background:var(--p);border-left:1px solid var(--l);height:100vh;display:flex;flex-direction:column}#opts{flex:1;overflow:auto;padding:18px}#foot{padding:14px 18px;border-top:1px solid var(--l)}
+label.f,.f{display:block;margin-bottom:14px}.f>span{display:flex;justify-content:space-between;color:var(--s);font-size:13px;margin-bottom:4px}
+input[type=text],select{width:100%;padding:8px 10px;border:1px solid var(--l);border-radius:8px;background:var(--bg);color:inherit;font:inherit}input[type=range]{width:100%;accent-color:var(--a)}
+button{font:inherit;color:inherit;background:var(--bg);border:1px solid var(--l);border-radius:8px;padding:7px 12px;cursor:pointer}button:hover{border-color:var(--a)}button:disabled{opacity:.45;cursor:default}
+:focus-visible{outline:2px solid var(--a);outline-offset:2px}.row{display:flex;gap:8px;flex-wrap:wrap}.row>*{flex:1}.seg button{padding:7px 4px;white-space:nowrap}#pre{display:grid;grid-template-columns:1fr 1fr}.seg button.on,#go{background:var(--a);border-color:var(--a);color:#fff}
+@media(prefers-color-scheme:dark){.seg button.on,#go,#mk{color:#0c1512}}#go{width:100%;padding:11px;font-size:15px;font-weight:600;margin-bottom:8px}
+.ck{display:flex;gap:8px;align-items:center;margin-bottom:10px}#tip,#msg{font-size:13px;color:var(--s);white-space:pre-line;overflow-wrap:anywhere}#tip{margin-bottom:10px}#msg:not(:empty){margin-top:10px;color:var(--t)}
+#cmp{position:absolute;right:32px;top:32px}dialog{background:var(--p);color:var(--t);border:1px solid var(--l);border-radius:14px;padding:22px;width:min(460px,90vw)}dialog::backdrop{background:#0008}dialog h2{margin:0 0 8px;font-size:18px}dialog p{white-space:pre-line;overflow-wrap:anywhere}#mk{background:var(--a);border-color:var(--a);color:#fff;width:100%;margin-bottom:12px}#dm:empty{display:none}</style>
+<main><div id="stage"><button id="drop"><b>把图片拖进来</b>或点这里选图，可以一次多张</button><img id="view" alt="水印预览" hidden><button id="cmp" hidden>按住看原图</button></div><div id="strip"></div></main>
+<aside><div id="opts">
+<div class="f"><span>保护强度</span><div class="row seg" id="pre"></div></div>
+<label class="f"><span>版权人（写进声明、文件和登记，用真名或笔名）</span><input type="text" id="owner" maxlength="40" placeholder="不填就用水印文字"></label>
+<label class="f"><span>水印文字</span><input type="text" id="text" maxlength="40"></label>
+<div class="f row"><button id="logoB">换成我的 logo</button><button id="fontB">导入字体</button></div>
+<label class="f"><span>字体</span><select id="font"></select></label>
+<div class="f"><span>质感</span><div class="row seg" id="material"></div></div>
+<div class="f"><span>排法</span><div class="row seg" id="layout"></div></div>
+<div class="f"><span>整张图盖一层</span><div class="row seg" id="cover"></div></div><div id="sl"></div>
+<div class="ck"><input type="checkbox" id="useC"><label for="useC">自己上色</label><input type="color" id="col" value="#7fd4ff" aria-label="水印颜色"></div>
+<div class="ck"><input type="checkbox" id="focus"><label for="focus">自动压住人脸和主体</label></div>
+<div class="ck"><input type="checkbox" id="notice"><label for="notice">底部加一行版权声明</label></div>
+<div class="ck"><input type="checkbox" id="hidden"><label for="hidden">藏隐形编号</label></div>
+<div class="ck"><input type="checkbox" id="stamp"><label for="stamp">办可信时间戳（只联网发一串校验码，不发图）</label></div>
+<label class="f"><span>对外尺寸（长边）</span><select id="limit"><option value="1280">1280，最安全</option><option value="1600">1600</option><option value="2048">2048，推荐</option><option value="0">原尺寸，不推荐</option></select></label>
+<div class="row"><button id="dice">随机换位置</button><button id="reset">恢复默认</button></div></div>
+<div id="foot"><div id="tip"></div><button id="go" disabled>导出</button><div class="row"><button id="chk">查侵权</button><button id="rev">成品文件夹</button></div><div id="msg" role="status"></div></div></aside>
+<dialog id="dlg" aria-labelledby="dt"><h2 id="dt">查侵权</h2><p id="dr"></p><div id="db" hidden><label class="f"><span>侵权链接（可以先不填）</span><input type="text" id="url"></label><button id="mk">生成证据包和投诉信</button></div><p id="dm" role="status"></p><button id="dx">关闭</button></dialog>
+<input type="file" id="file" hidden multiple accept="image/*,.heic"><input type="file" id="logoF" hidden accept="image/*"><input type="file" id="fontF" hidden accept=".ttf,.otf,.ttc"><input type="file" id="chkF" hidden accept="image/*,.heic">
+<script>
+const K="__KEY__",I=__INFO__,$=i=>document.getElementById(i),D={...I.default};let o={...D},fs=[],cur=null,raw=null;
+try{Object.assign(o,JSON.parse(localStorage.wm||"{}"))}catch{}o.logo="";
+const post=(p,b,n)=>fetch(p,{method:"POST",headers:{"X-Key":K,...(n?{"X-Name":encodeURIComponent(n)}:{})},body:b instanceof Blob?b:JSON.stringify(b||{})}).catch(()=>{throw Error("软件已经退出，请重新打开「防AI水印」")});
+const js=async(...a)=>{const r=await post(...a),j=await r.json();if(!r.ok)throw Error(j.error);return j},say=t=>$("msg").textContent=t;
+const S=[["size","大小",5,30],["density","密度",0,100],["angle","角度",-90,90],["bend","弯曲",0,100],["strength","明显程度",30,180]];
+for(const[k,n,a,b]of S){const l=document.createElement("label");l.className="f";l.innerHTML=`<span>${n}<output id="o_${k}"></output></span><input type="range" id="${k}" min="${a}" max="${b}">`;$("sl").append(l);$(k).oninput=e=>{o[k]=+e.target.value;upd()}}
+function seg(k,v){for(const x of v){const b=document.createElement("button");b.textContent=x;b.onclick=()=>{o[k]=x;upd()};$(k).append(b)}}seg("material",I.materials);seg("layout",["铺满","单个大字"]);seg("cover",I.covers);
+const PRE={"好看优先":{cover:"无",density:50,size:12,strength:100,focus:false},"均衡":{cover:"长虹玻璃",density:50,size:12,strength:100,focus:true},"最强防护水印":{cover:"长虹玻璃",density:90,size:14,strength:135,focus:true},"躲过机器识别":{material:"隐纹",density:70,size:25,angle:10,bend:25,strength:100,focus:true}};for(const n in PRE){const b=document.createElement("button");b.textContent=n;b.onclick=()=>{if(o.material==="隐纹")o.material="玻璃";Object.assign(o,PRE[n],{layout:"铺满",notice:true,hidden:true,stamp:true});if(n==="最强防护水印"&&(!o.limit||o.limit>1600))o.limit=1600;upd()};$("pre").append(b)}
+const CK=["focus","notice","hidden","stamp"];for(const k of CK)$(k).onchange=e=>{o[k]=e.target.checked;upd()};$("limit").onchange=e=>{o.limit=+e.target.value;upd()};$("owner").oninput=e=>{o.owner=e.target.value;upd()};
+function fonts(l){$("font").replaceChildren(...l.map(x=>new Option(x,x)));if(!l.includes(o.font))o.font=l[0]}fonts(I.fonts);
+function sync(){for(const[k]of S){$(k).value=o[k];$("o_"+k).textContent=o[k]}if($("text").value!==o.text)$("text").value=o.text;$("font").value=o.font;for(const k of CK)$(k).checked=o[k];$("limit").value=o.limit;if($("owner").value!==o.owner)$("owner").value=o.owner;$("useC").checked=!!o.color;$("useC").disabled=o.material==="隐纹";$("col").disabled=!o.color||o.material==="隐纹";if(o.color)$("col").value=o.color;
+for(const b of $("pre").children){const y=(o.material==="隐纹")===(b.textContent==="躲过机器识别")&&Object.entries(PRE[b.textContent]).every(([k,v])=>o[k]===v);b.classList.toggle("on",y);b.setAttribute("aria-pressed",y)}
+for(const k of["material","layout","cover"])for(const b of $(k).children){b.classList.toggle("on",b.textContent===o[k]);b.setAttribute("aria-pressed",b.textContent===o[k])}
+$("density").disabled=o.layout!=="铺满";const hid=o.material==="隐纹";$("notice").disabled=hid;for(const b of $("cover").children)b.disabled=hid;if(hid)$("notice").checked=false;$("text").disabled=$("font").disabled=!!o.logo;$("logoB").textContent=o.logo?"改回文字":"换成我的 logo";$("go").disabled=!fs.length;$("go").textContent=fs.length>1?`导出全部 ${fs.length} 张`:"导出"}
+let T,run=false,again=false;function upd(){sync();localStorage.wm=JSON.stringify({...o,logo:""});clearTimeout(T);T=setTimeout(prev,60)}
+async function prev(){if(!cur)return;if(run){again=true;return}run=true;try{const c=cur,r=await post("/preview",{id:c.id,o:{...o,seed:o.seed+c.n}});if(!r.ok)throw Error((await r.json()).error);const u=URL.createObjectURL(await r.blob());if(c===cur){if(raw)URL.revokeObjectURL(raw);raw=u;$("view").src=u;
+const v=+r.headers.get("X-Cover");$("tip").textContent=o.material==="隐纹"?(o.logo?"人看得见的 logo，机器难定位。logo 不做自动扫描验证。":"亮线暗线互相抵消，人看得到纹理，文字识别软件读不出；豆包这类看图 AI 仍可能认出。导出时自动扫描，被读出来就换花纹重做，成品可能和预览略有不同。字越少越好认。"):o.strength<70||(v<.12&&o.cover!=="长虹玻璃")?"现在很淡或很少，AI 容易去掉。":o.cover==="长虹玻璃"?"整张图都被改动过，去掉水印也拿不回原图。":"能挡随手一抹；专业 AI 仍可能去掉，重要的图盖一层长虹玻璃。"}}catch(e){say(e.message)}run=false;if(again){again=false;prev()}}
+let N=0;async function add(l){for(const f of l){say(`正在打开 ${f.name}`);try{const j=await js("/open",f,f.name);j.n=N++*7919;j.url=URL.createObjectURL(f);fs.push(j);cur=j;say("")}catch(e){say(e.message)}}strip();upd()}
+function strip(){$("drop").hidden=!!cur;$("view").hidden=$("cmp").hidden=!cur;$("strip").replaceChildren(...fs.map(f=>{const d=document.createElement("div");d.className="th"+(f===cur?" on":"");const b=document.createElement("button"),i=new Image;i.src=f.url;i.alt=f.name;b.append(i);b.onclick=()=>{cur=f;strip();prev()};const x=document.createElement("button");x.className="x";x.textContent="×";x.setAttribute("aria-label","移除 "+f.name);x.onclick=()=>{post("/close",{id:f.id});fs=fs.filter(y=>y!==f);if(cur===f)cur=fs[0]||null;if(!cur)$("tip").textContent="";strip();upd()};d.append(b,x);return d}));
+if(fs.length){const b=document.createElement("button");b.textContent="＋ 加图";b.onclick=()=>$("file").click();$("strip").append(b)}}
+const pick=(b,f,fn)=>{$(b).onclick=()=>$(f).click();$(f).onchange=async e=>{const l=[...e.target.files];e.target.value="";if(l.length)try{await fn(l)}catch(x){say(x.message)}}};
+pick("drop","file",add);pick("fontB","fontF",async([f])=>{const j=await js("/font",f,f.name);o.font=j.name;fonts(j.fonts);upd()});let sus="";pick("chk","chkF",async([f])=>{sus="";$("db").hidden=true;$("dm").textContent="";$("url").value="";$("dr").textContent="正在比对，第一次要等几秒…";$("dlg").showModal();try{const j=await js("/check",f,f.name);sus=j.id;$("dr").textContent=j.text;$("db").hidden=!sus}catch(e){$("dr").textContent=e.message}});
+$("dx").onclick=()=>$("dlg").close();$("mk").onclick=async()=>{$("mk").disabled=true;try{const j=await js("/bundle",{id:sus,url:$("url").value});$("dm").textContent="已生成并打开文件夹。先看证据报告，再把投诉信里的联系方式填上。"}catch(e){$("dm").textContent=e.message}$("mk").disabled=false};
+pick("logoB","logoF",async([f])=>{o.logo=(await js("/logo",f,f.name)).id;upd()});const lc=$("logoB").onclick;$("logoB").onclick=()=>{if(o.logo){o.logo="";upd()}else lc()};
+$("text").oninput=e=>{o.text=e.target.value;upd()};$("font").onchange=e=>{o.font=e.target.value;upd()};$("useC").onchange=e=>{o.color=e.target.checked?$("col").value:"";upd()};$("col").oninput=e=>{o.color=e.target.value;upd()};
+const dice=()=>o.seed=crypto.getRandomValues(new Uint32Array(1))[0];dice();$("dice").onclick=()=>{dice();upd()};$("reset").onclick=()=>{o={...D,text:o.text,owner:o.owner};dice();upd()};$("rev").onclick=()=>post("/reveal");
+$("go").onclick=async()=>{$("go").disabled=true;let n=0,w=[];for(const f of[...fs]){say(`正在导出 ${n+w.length+1}/${fs.length}…`);try{const j=await js("/export",{id:f.id,o:{...o,seed:o.seed+f.n}});n++;if(j.warn)w.push(f.name+"："+j.warn)}catch(e){w.push(f.name+" 失败："+e.message)}}sync();say([`已导出 ${n} 张，在「图片 › 水印成品」。`,...w].join("\n"))};
+const cm=v=>{if(cur)$("view").src=v?cur.url:raw},c=$("cmp");c.onpointerdown=()=>cm(1);c.onpointerup=c.onpointerleave=()=>cm(0);c.onkeydown=e=>{if(e.key===" ")cm(1)};c.onkeyup=()=>cm(0);
+addEventListener("dragover",e=>{e.preventDefault();$("stage").classList.add("over")});addEventListener("dragleave",e=>{if(!e.relatedTarget)$("stage").classList.remove("over")});addEventListener("drop",e=>{e.preventDefault();$("stage").classList.remove("over");add([...e.dataTransfer.files])});
+addEventListener("paste",e=>{const l=[...e.clipboardData.files];if(l.length)add(l)});setInterval(()=>post("/ping").catch(()=>{}),60000);sync();
+</script></html>
