@@ -1,5 +1,8 @@
 """本机界面：只监听 127.0.0.1，图片不上传。"""
-import hashlib, io, json, os, secrets, subprocess, sys, threading, time, traceback
+import hashlib, io, json, os, secrets, socketserver, subprocess, sys, threading, time, traceback
+if __name__ == "__main__" and sys.platform == "darwin" and getattr(sys, "frozen", False) and len(sys.argv) == 1:
+    # Mac 打包版：双击后另起一个后台进程就退出，否则关掉窗口后系统以为软件还开着，再双击没反应
+    subprocess.Popen([sys.executable, "--serve"], start_new_session=True, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL); os._exit(0)
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import unquote
@@ -63,18 +66,23 @@ class H(BaseHTTPRequestHandler):
         self.send({"error": "没有这个功能"}, code=404)
 
 
+class Server(ThreadingHTTPServer):
+    allow_reuse_address = sys.platform != "win32"
+    def server_bind(self):                      # 标准库会反查 127.0.0.1 的域名，Mac 上新装的软件会因此卡几十秒
+        socketserver.TCPServer.server_bind(self); self.server_name, self.server_port = "127.0.0.1", self.server_address[1]
+
+
 def idle(srv):
     while time.time() - last[0] < 600: time.sleep(20)
     srv.shutdown()
 
 
 if __name__ == "__main__":
-    if sys.stderr is None:                      # Windows 打包后没有控制台
+    if sys.stderr is None or "--serve" in sys.argv:   # 双击打开的没有控制台，错误写进日志
         compat.DATA.mkdir(parents=True, exist_ok=True); sys.stdout = sys.stderr = open(compat.DATA / "错误.log", "w", encoding="utf8", buffering=1)
     if "--selftest" in sys.argv: import selftest; sys.exit(selftest.run(*sys.argv[2:]))
-    ThreadingHTTPServer.allow_reuse_address = True
-    try: srv = ThreadingHTTPServer(("127.0.0.1", 47831), H)   # 固定端口，浏览器才记得住上次的设置
-    except OSError: srv = ThreadingHTTPServer(("127.0.0.1", 0), H)
+    try: srv = Server(("127.0.0.1", 47831), H)   # 固定端口，浏览器才记得住上次的设置
+    except OSError: srv = Server(("127.0.0.1", 0), H)
     url = f"http://127.0.0.1:{srv.server_port}/?k={KEY}"
     if os.environ.get("NO_OPEN"): print(url, flush=True)
     else: compat.open_ui(url)

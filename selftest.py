@@ -1,6 +1,5 @@
 """打包后自检：走一遍真实界面接口。用法：防AI水印 --selftest 结果.txt 图片。数据全写在临时文件夹，不碰用户的档案"""
 import hashlib, io, json, tempfile, threading, traceback, urllib.request
-from http.server import ThreadingHTTPServer
 from pathlib import Path
 
 
@@ -11,7 +10,7 @@ def run(out, pic):
     try:
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as t:
             t = Path(t) / "中文 路径"; t.mkdir(); evidence.DIR = t / "档案"; app.OUT = t / "成品"; app.PROOF = t / "证据"
-            srv = ThreadingHTTPServer(("127.0.0.1", 0), app.H); threading.Thread(target=srv.serve_forever, daemon=True).start(); u = f"http://127.0.0.1:{srv.server_port}"
+            srv = app.Server(("127.0.0.1", 0), app.H); threading.Thread(target=srv.serve_forever, daemon=True).start(); u = f"http://127.0.0.1:{srv.server_port}"
             def post(p, b, raw=False):
                 b = b if isinstance(b, bytes) else json.dumps(b).encode(); r = urllib.request.urlopen(urllib.request.Request(u + p, b, {"X-Key": app.KEY, "X-Name": "a.png"}), timeout=300).read()
                 return r if raw else json.loads(r)

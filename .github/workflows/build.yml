@@ -1,18 +1,16 @@
-# 在 GitHub 的 Windows 机器上编译、安装、实际跑一遍，全部通过才发布
-name: windows
+# 在 GitHub 的 Windows 和 Mac 机器上编译、安装、实际跑一遍，哪个平台通过才发布哪个
+name: build
 on:
   push:
     branches: [main]
     tags: ["v*"]
 permissions:
   contents: write
-defaults:
-  run:
-    shell: pwsh
 jobs:
-  build:
+  windows:
     runs-on: windows-latest
     timeout-minutes: 60
+    defaults: { run: { shell: pwsh } }
     env:
       PYTHONUTF8: "1"
     steps:
@@ -57,14 +55,49 @@ jobs:
           Start-Sleep 15; Add-Type -AssemblyName System.Windows.Forms,System.Drawing
           $r = [Windows.Forms.Screen]::PrimaryScreen.Bounds; $b = New-Object Drawing.Bitmap $r.Width,$r.Height; [Drawing.Graphics]::FromImage($b).CopyFromScreen(0,0,0,0,$b.Size); $b.Save("$pwd\ci\screen.png")
           "窗口：" + ((Get-Process | Where-Object MainWindowTitle | ForEach-Object MainWindowTitle) -join ' / ') | Tee-Object ci\window.txt
-      - name: 把自检结果推到 ci 分支
+      - name: 把自检结果推到 ci-windows 分支
         if: always()
         run: |
           mkdir ci -Force | Out-Null; "${{ job.status }} ${{ github.sha }} ${{ github.ref_name }}" | Set-Content ci\status.txt
           if (Test-Path "$HOME\Documents\防AI水印\错误.log") { Copy-Item "$HOME\Documents\防AI水印\错误.log" ci\error-log.txt }
-          cd ci; git init -q -b ci; git add .; git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "ci ${{ github.sha }}"
-          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" ci
+          cd ci; git init -q -b ci-windows; git add .; git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "ci ${{ github.sha }}"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" ci-windows
       - name: 发布
         if: startsWith(github.ref, 'refs/tags/v')
         env: { GH_TOKEN: "${{ github.token }}" }
-        run: gh release create $env:GITHUB_REF_NAME dist\AntiAI-Watermark-Windows-Setup.exe --title "防AI水印 $env:GITHUB_REF_NAME（Windows）" --notes "下载 AntiAI-Watermark-Windows-Setup.exe 双击安装。没有购买代码签名，Windows 可能提示「已保护你的电脑」：点「更多信息」→「仍要运行」。需要 64 位 Windows 10/11。"
+        run: |
+          gh release create $env:GITHUB_REF_NAME --title "防AI水印 $env:GITHUB_REF_NAME" --notes-file release.md 2>$null
+          gh release edit $env:GITHUB_REF_NAME --title "防AI水印 $env:GITHUB_REF_NAME" --notes-file release.md
+          gh release upload $env:GITHUB_REF_NAME dist\AntiAI-Watermark-Windows-Setup.exe --clobber; if ($LASTEXITCODE) { throw '上传失败' }
+  mac:
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12", cache: pip }
+      - run: pip install -r requirements.txt pyinstaller
+      - name: 下载隐形编号模型并核对
+        run: |
+          python -c "from trustmark import TrustMark; TrustMark(verbose=False, model_type='Q', loadRemover=False)"
+          cd "$(python -c 'import trustmark,os;print(os.path.dirname(trustmark.__file__))')/models"
+          printf '%s\n' 'e3d9cea5406a26590735719f8f15cb10802b11852ae69047eaf4cf17214df781  decoder_Q.ckpt' 'dc382c3f6b4fd568b27d6fbb763d6ffc2d2587126d84afe9d5ee95b4c5d99826  encoder_Q.ckpt' | shasum -a 256 -c
+      - name: 编译和安装包
+        run: PY=python ./mac.sh "$([[ $GITHUB_REF == refs/tags/v* ]] && echo "${GITHUB_REF_NAME#v}" || echo 0.0)"
+      - name: 真装一遍再自检
+        run: |
+          mkdir -p ci mnt; hdiutil attach -quiet -nobrowse -mountpoint mnt dist/AntiAI-Watermark-Mac.dmg; cp -R mnt/防AI水印.app /Applications/; hdiutil detach mnt
+          code=0; /Applications/防AI水印.app/Contents/MacOS/防AI水印 --selftest "$PWD/ci/result.txt" "$PWD/tests/coffee.jpg" 2>ci/stderr.txt || code=$?; cat ci/result.txt; tail -20 ci/stderr.txt; [ $code = 0 ]
+          open /Applications/防AI水印.app; for i in $(seq 1 60); do nc -z 127.0.0.1 47831 && break; sleep 1; done; nc -z 127.0.0.1 47831; echo "双击后 $i 秒打开" | tee ci/window.txt
+      - name: 把自检结果推到 ci-mac 分支
+        if: always()
+        run: |
+          mkdir -p ci; echo "${{ job.status }} ${{ github.sha }} ${{ github.ref_name }}" > ci/status.txt; cp ~/Library/Application\ Support/防AI水印/错误.log ci/error-log.txt || true
+          cd ci; git init -q -b ci-mac; git add .; git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "ci ${{ github.sha }}"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" ci-mac
+      - name: 发布
+        if: startsWith(github.ref, 'refs/tags/v')
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          gh release create "$GITHUB_REF_NAME" --title "防AI水印 $GITHUB_REF_NAME" --notes-file release.md || true
+          gh release upload "$GITHUB_REF_NAME" dist/AntiAI-Watermark-Mac.dmg --clobber

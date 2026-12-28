@@ -19,7 +19,9 @@ def _folder(key, default):
 
 
 PICTURES, DOCUMENTS = _folder("My Pictures", "Pictures"), _folder("Personal", "Documents")
-DATA = DOCUMENTS / "防AI水印" if WIN else HERE      # 档案和字体放在软件外面，重装、升级都不会丢
+PACKED = getattr(sys, "frozen", False)              # 打包版的档案和字体放在软件外面，重装、升级都不会丢；从源码跑就放在源码旁边
+if PACKED: sys.OpenCV_REPLACE_SYS_PATH_0 = True     # Mac 软件包里 cv2 会认错路径、反复加载自己；必须在 import cv2 之前设
+DATA = DOCUMENTS / "防AI水印" if WIN else Path.home() / "Library/Application Support/防AI水印" if PACKED else HERE
 
 
 def win_fonts():

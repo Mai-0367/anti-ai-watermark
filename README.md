@@ -18,8 +18,9 @@
 - 时间戳证明登记在那个时刻已经存在，不等于版权登记证书。
 
 ## 怎么用
-- **Windows**（64 位 Windows 10/11）：到 [Releases](../../releases/latest) 下载 `AntiAI-Watermark-Windows-Setup.exe` 安装。没有代码签名，如果提示「已保护你的电脑」，点「更多信息」→「仍要运行」。
-- **Mac**：打开 `~/Applications/防AI水印.app`（目前要从源码用 `build.sh` 打包，没有现成安装包）。
+到 [Releases](../../releases/latest) 下载。两个安装包都没有代码签名，第一次打开系统会提醒。
+- **Windows**（64 位 Windows 10/11）：`AntiAI-Watermark-Windows-Setup.exe`。提示「已保护你的电脑」时，点「更多信息」→「仍要运行」。
+- **Mac**（M 系列芯片，macOS 15 或更新）：`AntiAI-Watermark-Mac.dmg`，拖进「应用程序」。被拦下时，到「系统设置 → 隐私与安全性」最下面点「仍要打开」。
 
 拖图 → 选保护强度、调质感 → 导出到「图片/水印成品」。发现盗图就点「查侵权」，证据包存在「文稿（文档）/侵权证据」。
 
@@ -28,8 +29,8 @@
 - `evidence.py` 登记、画面指纹+内容核对、RFC3161 时间戳（只发 SHA256 给 DigiCert/Sectigo）、证据包
 - `compat.py` Mac 和 Windows 的差别；`selftest.py` 自检
 - `subject.swift` → `subject`：系统 Vision 找人脸/主体；`app.py` + `ui.html` 界面（127.0.0.1:47831）；`build.sh` 打包
-- 推 `v*` 标签会自动编译、自检、发布 Windows 安装包
-- **`档案/` 是全部登记和时间戳，别删，建议备份**（Windows 在「文档/防AI水印」里）；原图文件也别改，证据里记的是它的 SHA256
+- `mac.sh` 做 Mac 安装包，`windows.iss` 做 Windows 安装包；推 `v*` 标签会自动编译、自检、发布两个平台
+- **`档案/` 是全部登记和时间戳，别删，建议备份**（Windows 安装版在「文档/防AI水印」，Mac 安装版在 `~/Library/Application Support/防AI水印`）；原图文件也别改，证据里记的是它的 SHA256
 
 ## 实测（2026-12-27）
 - LaMa 去水印（告诉它准确位置）：水印字能去掉，但长虹条纹仍在、人脸糊掉；去完再裁剪，6/6 仍能查出是自己的图
@@ -41,3 +42,6 @@
 机器识字先缩小图、按明暗差和笔画边缘找位置，再逐字辨认。隐纹让字内外只有线条方向不同，亮暗线成对抵消，局部平均色等于原图，所以缩小后字就消失。
 导出时仍用苹果 Vision 和 RapidOCR 扫 4 种版本兜底，读出就加重背景线重做，最多 12 次。
 代价：背景线越重越难定位，但人也越看不清；原尺寸下找字模型仍可能圈到部分位置，只是读不出内容。能看图的大模型仍可能认出。
+
+## 用到的开源项目
+[TrustMark](https://github.com/adobe/trustmark)（MIT，隐形编号）、[YuNet](https://github.com/opencv/opencv_zoo)（MIT，找人脸）、[U²-Net](https://github.com/xuebinqin/U-2-Net)（Apache-2.0，找主体）、[RapidOCR](https://github.com/RapidAI/RapidOCR)（Apache-2.0）、PyTorch、OpenCV、ONNX Runtime、Pillow、pillow-heif（内含 libheif、x265 等组件）、OpenSSL。各自版权归原作者，按各自许可使用。
