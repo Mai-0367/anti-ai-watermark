@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 """版权水印引擎。界面在 app.py / ui.html。命令行查编号：mark.py 图片..."""
-import contextlib, datetime, io, os, secrets, sys, threading, warnings
+import datetime, io, os, secrets, sys, threading, warnings
 from functools import lru_cache
 from pathlib import Path
 warnings.filterwarnings("ignore")
 import cv2, numpy as np
 from PIL import Image, ImageDraw, ImageFont, ImageOps
-import pillow_heif, compat
+import pillow_heif, compat, idcode
 pillow_heif.register_heif_opener()
 
 if compat.WIN: FONTS = compat.win_fonts()
@@ -156,7 +156,7 @@ def engrave(x, m, o):
 @lru_cache(1)
 def _rapid():
     from rapidocr_onnxruntime import RapidOCR
-    return RapidOCR()
+    return RapidOCR(**{f"{k}_model_path": str(compat.HERE / f"models/ocr_{k}.onnx") for k in ("det", "cls", "rec")})
 
 
 def machine_reads(im, text):
@@ -274,13 +274,6 @@ def subject(im):
 
 
 _lock = threading.Lock()
-@lru_cache(1)
-def _tm():
-    with contextlib.redirect_stdout(io.StringIO()):
-        from trustmark import TrustMark
-        return TrustMark(verbose=False, model_type="Q", encoding_type=TrustMark.Encoding.BCH_SUPER, loadRemover=False)
-
-
 def _grid(w, h):
     """整图 + 四个角各写一份编号，裁掉一大半也可能读得出"""
     return [(0, 0, w // 2, h // 2), (w - w // 2, 0, w, h // 2), (0, h - h // 2, w // 2, h), (w - w // 2, h - h // 2, w, h)]
@@ -288,16 +281,14 @@ def _grid(w, h):
 
 def hide(im):
     n = secrets.randbits(40); bits = format(n, "040b"); im = im.convert("RGB")
-    with _lock:
-        im = _tm().encode(im, bits, MODE="binary").convert("RGB")
-        if min(im.size) >= 700:
-            for b in _grid(*im.size): im.paste(_tm().encode(im.crop(b), bits, MODE="binary").convert("RGB"), b[:2])
+    im = idcode.encode(im, bits)
+    if min(im.size) >= 700:
+        for b in _grid(*im.size): im.paste(idcode.encode(im.crop(b), bits), b[:2])
     return im, format(n, "010x")
 
 
 def _read(im):
-    with _lock: bits, ok, _ = _tm().decode(im.convert("RGB"), MODE="binary")
-    return format(int(bits[:40], 2), "010x") if ok and bits else None
+    bits = idcode.decode(im.convert("RGB")); return format(int(bits, 2), "010x") if bits else None
 
 
 def find(im, deep=False, known=None):

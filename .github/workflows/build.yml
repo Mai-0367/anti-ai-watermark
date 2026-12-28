@@ -2,8 +2,8 @@
 name: build
 on:
   push:
-    branches: [main]
     tags: ["v*"]
+  workflow_dispatch:
 permissions:
   contents: write
 jobs:
@@ -18,23 +18,16 @@ jobs:
       - uses: actions/setup-python@v5
         with: { python-version: "3.12", cache: pip }
       - run: pip install -r requirements.txt pyinstaller
-      - name: 下载隐形编号模型并核对
-        run: |
-          python -c "from trustmark import TrustMark; TrustMark(verbose=False, model_type='Q', loadRemover=False)"
-          $m = Join-Path (python -c "import trustmark,os;print(os.path.dirname(trustmark.__file__))") models
-          $want = @{ 'decoder_Q.ckpt'='e3d9cea5406a26590735719f8f15cb10802b11852ae69047eaf4cf17214df781'; 'encoder_Q.ckpt'='dc382c3f6b4fd568b27d6fbb763d6ffc2d2587126d84afe9d5ee95b4c5d99826' }
-          foreach ($k in $want.Keys) { if ((Get-FileHash "$m\$k").Hash -ne $want[$k]) { throw "模型不对 $k" } }
       - name: 准备 openssl
         run: |
           $b = 'C:\Program Files\OpenSSL\bin'; if (!(Test-Path "$b\openssl.exe")) { choco install openssl -y --no-progress; $b = (Get-ChildItem 'C:\Program Files\OpenSSL*\bin\openssl.exe' | Select-Object -First 1).DirectoryName }
           mkdir openssl | Out-Null; Copy-Item "$b\openssl.exe","$b\libcrypto-*.dll","$b\libssl-*.dll" openssl; Get-ChildItem openssl; & openssl\openssl.exe version
       - name: 编译
         run: |
-          $tv = python -c "import torchvision,os;print(os.path.dirname(torchvision.__file__))"   # PyInstaller 会漏掉这里的 .pyd，漏了隐形编号就用不了
-          $bin = @(Get-ChildItem $tv -File | Where-Object Extension -in '.pyd','.dll' | ForEach-Object { '--add-binary'; "$($_.FullName);torchvision" }); $bin
-          pyinstaller @bin -y -w --name 防AI水印 -i icon.ico --collect-all trustmark --collect-all rapidocr_onnxruntime --collect-data lightning --collect-data lightning_fabric --collect-data pytorch_lightning --collect-data certifi --hidden-import selftest --add-data "ui.html;." --add-data "models;models" --add-data "openssl;openssl" app.py
+          pyinstaller -y -w --name 防AI水印 -i icon.ico --collect-data rapidocr_onnxruntime --collect-data certifi --hidden-import selftest --exclude-module tkinter --exclude-module sympy --add-data "ui.html;." --add-data "models;models" --add-data "openssl;openssl" app.py
           if ($LASTEXITCODE) { throw '编译失败' }
-          if (!(Get-ChildItem dist\防AI水印\_internal\torchvision\_C*)) { throw '漏了 torchvision 组件' }
+          Remove-Item dist\防AI水印\_internal\rapidocr_onnxruntime\models\*.onnx; Remove-Item dist\防AI水印\_internal\cv2\opencv_videoio_ffmpeg*.dll; Remove-Item dist\防AI水印\_internal\onnxruntime\capi\onnxruntime.dll -ErrorAction SilentlyContinue   # 识字用 models/ 里压缩过的；不处理视频；onnxruntime.dll 是重复的一份
+          Get-ChildItem dist\防AI水印 -Recurse -File | Sort-Object Length -Descending | Select-Object -First 15 Length,Name | Out-String
       - name: 安装包
         run: |
           $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"; if (!(Test-Path $iscc)) { choco install innosetup -y --no-progress }
@@ -77,11 +70,6 @@ jobs:
       - uses: actions/setup-python@v5
         with: { python-version: "3.12", cache: pip }
       - run: pip install -r requirements.txt pyinstaller
-      - name: 下载隐形编号模型并核对
-        run: |
-          python -c "from trustmark import TrustMark; TrustMark(verbose=False, model_type='Q', loadRemover=False)"
-          cd "$(python -c 'import trustmark,os;print(os.path.dirname(trustmark.__file__))')/models"
-          printf '%s\n' 'e3d9cea5406a26590735719f8f15cb10802b11852ae69047eaf4cf17214df781  decoder_Q.ckpt' 'dc382c3f6b4fd568b27d6fbb763d6ffc2d2587126d84afe9d5ee95b4c5d99826  encoder_Q.ckpt' | shasum -a 256 -c
       - name: 编译和安装包
         run: PY=python ./mac.sh "$([[ $GITHUB_REF == refs/tags/v* ]] && echo "${GITHUB_REF_NAME#v}" || echo 0.0)"
       - name: 真装一遍再自检

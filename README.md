@@ -27,6 +27,7 @@
 ## 代码说明
 - `mark.py` 水印引擎：五种质感、长虹玻璃盖全图、压人脸/主体、版权声明、隐形编号（整图+四角）、EXIF/XMP 版权信息
 - `evidence.py` 登记、画面指纹+内容核对、RFC3161 时间戳（只发 SHA256 给 DigiCert/Sectigo）、证据包
+- `idcode.py`、`ecc/` 隐形编号的写入和读取（不依赖 PyTorch，所以安装包小）；`tools/export_models.py` 转换和压缩模型，只在开发时用
 - `compat.py` Mac 和 Windows 的差别；`selftest.py` 自检
 - `subject.swift` → `subject`：系统 Vision 找人脸/主体；`app.py` + `ui.html` 界面（127.0.0.1:47831）；`build.sh` 打包
 - `mac.sh` 做 Mac 安装包，`windows.iss` 做 Windows 安装包；推 `v*` 标签会自动编译、自检、发布两个平台
@@ -44,4 +45,4 @@
 代价：背景线越重越难定位，但人也越看不清；原尺寸下找字模型仍可能圈到部分位置，只是读不出内容。能看图的大模型仍可能认出。
 
 ## 用到的开源项目
-[TrustMark](https://github.com/adobe/trustmark)（MIT，隐形编号）、[YuNet](https://github.com/opencv/opencv_zoo)（MIT，找人脸）、[U²-Net](https://github.com/xuebinqin/U-2-Net)（Apache-2.0，找主体）、[RapidOCR](https://github.com/RapidAI/RapidOCR)（Apache-2.0）、PyTorch、OpenCV、ONNX Runtime、Pillow、pillow-heif（内含 libheif、x265 等组件）、OpenSSL。各自版权归原作者，按各自许可使用。
+[TrustMark](https://github.com/adobe/trustmark)（MIT，隐形编号）、[YuNet](https://github.com/opencv/opencv_zoo)（MIT，找人脸）、[U²-Net](https://github.com/xuebinqin/U-2-Net)（Apache-2.0，找主体）、[RapidOCR](https://github.com/RapidAI/RapidOCR)（Apache-2.0）、OpenCV、ONNX Runtime、Pillow、pillow-heif（内含 libheif、x265 等组件）、OpenSSL。各自版权归原作者，按各自许可使用。
