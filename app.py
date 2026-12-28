@@ -1,5 +1,5 @@
 """本机界面：只监听 127.0.0.1，图片不上传。"""
-import hashlib, io, json, os, secrets, subprocess, sys, threading, time
+import hashlib, io, json, os, secrets, subprocess, sys, threading, time, traceback
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import unquote
@@ -26,7 +26,7 @@ class H(BaseHTTPRequestHandler):
         last[0] = time.time(); raw = self.rfile.read(int(self.headers.get("Content-Length", 0)))
         try: self.route(raw)
         except BrokenPipeError: pass
-        except Exception as e: self.send({"error": f"{e}"}, code=500)
+        except Exception as e: traceback.print_exc(); self.send({"error": f"{e}"}, code=500)
         last[0] = time.time()
     def route(self, raw):
         p = self.path; name = Path(unquote(self.headers.get("X-Name", "图片"))).name

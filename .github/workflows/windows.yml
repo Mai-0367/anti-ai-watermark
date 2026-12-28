@@ -32,8 +32,11 @@ jobs:
           mkdir openssl | Out-Null; Copy-Item "$b\openssl.exe","$b\libcrypto-*.dll","$b\libssl-*.dll" openssl; Get-ChildItem openssl; & openssl\openssl.exe version
       - name: 编译
         run: |
-          pyinstaller -y -w --name 防AI水印 -i icon.ico --collect-all trustmark --collect-all rapidocr_onnxruntime --collect-data lightning --collect-data lightning_fabric --collect-data pytorch_lightning --collect-data certifi --hidden-import selftest --add-data "ui.html;." --add-data "models;models" --add-data "openssl;openssl" app.py
+          $tv = python -c "import torchvision,os;print(os.path.dirname(torchvision.__file__))"   # PyInstaller 会漏掉这里的 .pyd，漏了隐形编号就用不了
+          $bin = @(Get-ChildItem $tv -File | Where-Object Extension -in '.pyd','.dll' | ForEach-Object { '--add-binary'; "$($_.FullName);torchvision" }); $bin
+          pyinstaller @bin -y -w --name 防AI水印 -i icon.ico --collect-all trustmark --collect-all rapidocr_onnxruntime --collect-data lightning --collect-data lightning_fabric --collect-data pytorch_lightning --collect-data certifi --hidden-import selftest --add-data "ui.html;." --add-data "models;models" --add-data "openssl;openssl" app.py
           if ($LASTEXITCODE) { throw '编译失败' }
+          if (!(Get-ChildItem dist\防AI水印\_internal\torchvision\_C*)) { throw '漏了 torchvision 组件' }
       - name: 安装包
         run: |
           $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"; if (!(Test-Path $iscc)) { choco install innosetup -y --no-progress }
