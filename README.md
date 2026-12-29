@@ -46,3 +46,7 @@
 
 ## 用到的开源项目
 [TrustMark](https://github.com/adobe/trustmark)（MIT，隐形编号）、[YuNet](https://github.com/opencv/opencv_zoo)（MIT，找人脸）、[U²-Net](https://github.com/xuebinqin/U-2-Net)（Apache-2.0，找主体）、[RapidOCR](https://github.com/RapidAI/RapidOCR)（Apache-2.0）、OpenCV、ONNX Runtime、Pillow、pillow-heif（内含 libheif、x265 等组件）、OpenSSL。各自版权归原作者，按各自许可使用。
+
+## 许可证
+本项目自己写的代码用 [MIT 许可证](LICENSE)：可以自由使用、修改、再发布，也可以商用，保留版权声明即可。
+`ecc/`、`models/` 和安装包里带的第三方组件不在此列，仍按各自的许可证；其中 x265 是 GPL-2.0，再分发安装包时要一并遵守。
